@@ -45,9 +45,13 @@ function delta_local_energySC(
     #    end
     #end
 
+    # transpose to compute over incoming edges to gene 
+    Kt = transpose(K_gene)
+    σt = permutedims(σ)
+
     ΔE_gene = 0.0 #change to ground state
     for B in 1:n_genes
-        ΔE_gene += K_gene[gene, B] * s * σ[cell, B]
+        ΔE_gene += Kt[gene, B] * s * σt[B, cell]
     end
     return ΔE_gene
 end
