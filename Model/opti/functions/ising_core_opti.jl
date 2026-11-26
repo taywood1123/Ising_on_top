@@ -238,7 +238,7 @@ Same quantity and summation order as the original delta_local_energy().
 
     ΔE_gene = 0.0
     @inbounds for B in 1:G
-        ΔE_gene += Kt[B, gene] * s * σt[B, cell]
+        ΔE_gene += Kt[gene, B] * s * σt[B, cell]
     end
 
     return ΔE_cell + ΔE_gene
