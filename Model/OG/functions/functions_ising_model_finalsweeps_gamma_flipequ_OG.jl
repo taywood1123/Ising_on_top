@@ -32,26 +32,26 @@ assumption is made.
 """
 function delta_local_energy(
     J_cell::Matrix, 
-    W::Matrix,
-    K_gene::Matrix, 
-    σ::Matrix,
+    Wt::Matrix,
+    Kt::Matrix, 
+    σt::Matrix,
     cell::Int,
     gene::Int
 )
-    n_cells, n_genes = size(σ)
-    L = Int(sqrt(n_cells))
-    s = σ[cell, gene]
+    n_cells = size(J_cell, 1)
+    n_genes = size(Kt, 1)
+    s = σt[gene, cell]
 
     ΔE_cell = 0.0
     for j in 1:n_cells
         for B in 1:n_genes
-            ΔE_cell += J_cell[cell, j] * W[gene, B] * s * σ[j, B]
+            ΔE_cell += J_cell[cell, j] * Wt[B, gene] * s * σt[B, j]
         end
     end
 
     ΔE_gene = 0.0 #change to ground state
     for B in 1:n_genes
-        ΔE_gene += K_gene[gene, B] * s * σ[cell, B]
+        ΔE_gene += Kt[gene, B] * s * σt[B, cell]
     end
     return ΔE_cell + ΔE_gene
 end
@@ -112,6 +112,10 @@ function ising2d_local_selfish(
     oscillation_window::Int  = 100,
     flip_range_tol::Int      = 5
 )
+    ### computes over incoming edges - i.e the effects of gene B on gene A
+    Wt = Matrix{Float64}(permutedims(W))
+    Kt = Matrix{Float64}(permutedims(K_gene))
+    σt = Matrix{Float64}(permutedims(σ))
 
     ### compute initial energy ###
     E = 0.0
@@ -119,9 +123,9 @@ function ising2d_local_selfish(
         for gene in 1:n_genes
             E += delta_local_energy(
                 J_cell,
-                W,
-                K_gene,
-                σ,
+                Wt,
+                Kt,
+                σt,
                 cell,
                 gene
             )
@@ -149,9 +153,9 @@ function ising2d_local_selfish(
         for (cell, gene) in indices
             ΔE = 2 * delta_local_energy(
                 J_cell,
-                W,
-                K_gene,
-                σ,
+                Wt,
+                Kt,
+                σt,
                 cell,
                 gene
             )
@@ -161,22 +165,23 @@ function ising2d_local_selfish(
             _p = iszero(ΔE) && isinf(β) ? 0.5 : 1 / (1 + exp(_x))
 
             if rand(rng) < _p
-                if !(iszero(ΔE) && isone(σ[cell, gene]))
-                    σ[cell, gene] *= -1
+                if !(iszero(ΔE) && isone(σt[gene, cell]))
+                    σt[gene, cell] *= -1
                     E += ΔE
                     n_flips += 1
                 end
             end
         end
-
-        push!(σ_history,    copy(σ))
         push!(E_history,    E)
         push!(flip_history, n_flips)
 
         # ------------------------------------------------------------
         # Compute frustration at every sweep and store
         # ------------------------------------------------------------
-        J_frus_mtx = state_dept_frustration_idx_faster(J_system, σ)
+        σ_current = Matrix{Float64}(permutedims(σt))
+        push!(σ_history, copy(σ_current))
+        
+        J_frus_mtx = state_dept_frustration_idx_faster(J_system, σ_current)
         cell_frus  = zeros(Float64, n_cells)
         for i in 1:n_cells
             cell_frus[i] = intercellular_frustration_density(i, J_frus_mtx)
@@ -206,6 +211,7 @@ function ising2d_local_selfish(
             break
         end
     end
+    copyto!(σ, permutedims(σt))
 
     return σ_history, E_history, flip_history, frus_history
 
@@ -245,10 +251,11 @@ function compute_interaction(
     end
 
     I_M = Matrix(I, n_cells, n_cells)
-
+    Kt =  permutedims(K_gene)
+    Wt =  permutedims(W)
     J_system =
-        kron(I_M, K_gene) +
-        kron(J_cell, W)
+        kron(I_M, Kt) +
+        kron(J_cell, Wt)
     return J_cell, J_system
 end
 
